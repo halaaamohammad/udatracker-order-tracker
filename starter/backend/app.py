@@ -94,10 +94,21 @@ def update_order_status_api(order_id):
 @app.route('/api/orders', methods=['GET'])
 def list_orders_api():
     status = request.args.get('status')
+    customer_id = request.args.get('customer_id')
+
     if status is None:
         orders = order_tracker.list_all_orders()
     else:
         orders = order_tracker.list_orders_by_status(status)
+
+    if customer_id is not None:
+        # Both filters may be combined: keep orders present in both lists.
+        customer_order_ids = {
+            order["order_id"]
+            for order in order_tracker.list_orders_by_customer(customer_id)
+        }
+        orders = [order for order in orders if order["order_id"] in customer_order_ids]
+
     return jsonify(orders), 200
 
 

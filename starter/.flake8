@@ -1,0 +1,6 @@
+[flake8]
+max-line-length = 100
+exclude = venv,__pycache__,.pytest_cache
+# test_api.py is provided by the course and must not be modified.
+per-file-ignores =
+    backend/tests/test_api.py:E501,E302,E305

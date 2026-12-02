@@ -4,6 +4,7 @@ from ..order_tracker import DuplicateOrderError, OrderNotFoundError, OrderTracke
 
 # --- Fixtures for Unit Tests ---
 
+
 @pytest.fixture
 def mock_storage():
     """
@@ -16,6 +17,7 @@ def mock_storage():
     # By default, mock get_all_orders to return an empty dict
     mock.get_all_orders.return_value = {}
     return mock
+
 
 @pytest.fixture
 def order_tracker(mock_storage):
@@ -122,7 +124,9 @@ def test_add_order_rejects_boolean_quantity(order_tracker):
 
 @pytest.mark.parametrize("field", ["order_id", "item_name", "customer_id"])
 @pytest.mark.parametrize("bad_value", ["", "   ", None, 123])
-def test_add_order_rejects_missing_or_blank_text_fields(order_tracker, mock_storage, field, bad_value):
+def test_add_order_rejects_missing_or_blank_text_fields(
+    order_tracker, mock_storage, field, bad_value
+):
     arguments = {"order_id": "ORD001", "item_name": "Laptop", "customer_id": "CUST001"}
     arguments[field] = bad_value
 
@@ -201,7 +205,9 @@ def test_update_order_status_changes_status_and_saves(order_tracker, mock_storag
     updated = order_tracker.update_order_status("ORD001", "shipped")
 
     assert updated == make_order("ORD001", status="shipped")
-    mock_storage.save_order.assert_called_once_with("ORD001", make_order("ORD001", status="shipped"))
+    mock_storage.save_order.assert_called_once_with(
+        "ORD001", make_order("ORD001", status="shipped")
+    )
 
 
 def test_update_order_status_does_not_mutate_the_stored_dict(order_tracker, mock_storage):
@@ -213,7 +219,9 @@ def test_update_order_status_does_not_mutate_the_stored_dict(order_tracker, mock
     assert stored_order["status"] == "pending"
 
 
-def test_update_order_status_rejects_invalid_status_without_reading_storage(order_tracker, mock_storage):
+def test_update_order_status_rejects_invalid_status_without_reading_storage(
+    order_tracker, mock_storage
+):
     with pytest.raises(ValueError, match="Invalid status 'lost'"):
         order_tracker.update_order_status("ORD001", "lost")
 
@@ -277,8 +285,36 @@ def test_list_orders_by_status_returns_empty_list_for_empty_storage(order_tracke
 
 
 @pytest.mark.parametrize("bad_status", ["", "   ", None, "lost"])
-def test_list_orders_by_status_rejects_empty_or_invalid_status(order_tracker, mock_storage, bad_status):
+def test_list_orders_by_status_rejects_empty_or_invalid_status(
+    order_tracker, mock_storage, bad_status
+):
     with pytest.raises(ValueError, match="status"):
         order_tracker.list_orders_by_status(bad_status)
+
+    mock_storage.get_all_orders.assert_not_called()
+
+
+#
+# --- list_orders_by_customer (extra feature, written test-first) ---
+#
+
+def test_list_orders_by_customer_returns_only_that_customers_orders(order_tracker, mock_storage):
+    alice = make_order("ORD001", customer_id="ALICE")
+    bob = make_order("ORD002", customer_id="BOB")
+    mock_storage.get_all_orders.return_value = {"ORD001": alice, "ORD002": bob}
+
+    assert order_tracker.list_orders_by_customer("ALICE") == [alice]
+
+
+def test_list_orders_by_customer_returns_empty_list_when_none_match(order_tracker):
+    assert order_tracker.list_orders_by_customer("NOBODY") == []
+
+
+@pytest.mark.parametrize("bad_customer_id", ["", "   ", None])
+def test_list_orders_by_customer_rejects_empty_customer_id(
+    order_tracker, mock_storage, bad_customer_id
+):
+    with pytest.raises(ValueError, match="customer_id must be a non-empty string"):
+        order_tracker.list_orders_by_customer(bad_customer_id)
 
     mock_storage.get_all_orders.assert_not_called()

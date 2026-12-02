@@ -107,3 +107,15 @@ class OrderTracker:
         _require_text("status", status)
         _require_valid_status(status)
         return [order for order in self.list_all_orders() if order["status"] == status]
+
+    def list_orders_by_customer(self, customer_id: str):
+        """Return only the orders placed by ``customer_id``.
+
+        Raises:
+            ValueError: if ``customer_id`` is empty.
+        """
+        _require_text("customer_id", customer_id)
+        return [
+            order for order in self.list_all_orders()
+            if order["customer_id"] == customer_id
+        ]
