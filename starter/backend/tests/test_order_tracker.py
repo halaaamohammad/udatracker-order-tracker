@@ -1,6 +1,6 @@
 import pytest
 from unittest.mock import Mock
-from ..order_tracker import OrderTracker
+from ..order_tracker import DuplicateOrderError, OrderNotFoundError, OrderTracker
 
 # --- Fixtures for Unit Tests ---
 
@@ -144,6 +144,27 @@ def test_add_order_checks_input_before_reading_storage(order_tracker, mock_stora
         order_tracker.add_order("ORD001", "Laptop", 0, "CUST001")
 
     mock_storage.get_order.assert_not_called()
+
+
+#
+# --- Specific error types (lets the API map errors to 409 / 404 / 400) ---
+#
+
+def test_duplicate_order_raises_duplicate_order_error(order_tracker, mock_storage):
+    mock_storage.get_order.return_value = make_order("ORD001")
+
+    with pytest.raises(DuplicateOrderError):
+        order_tracker.add_order("ORD001", "Laptop", 1, "CUST001")
+
+
+def test_updating_missing_order_raises_order_not_found_error(order_tracker):
+    with pytest.raises(OrderNotFoundError):
+        order_tracker.update_order_status("MISSING", "shipped")
+
+
+def test_specific_errors_are_still_value_errors():
+    assert issubclass(DuplicateOrderError, ValueError)
+    assert issubclass(OrderNotFoundError, ValueError)
 
 
 #

@@ -4,11 +4,34 @@
 VALID_STATUSES = ("pending", "processing", "shipped", "delivered", "cancelled")
 
 
+class DuplicateOrderError(ValueError):
+    """Raised when adding an order whose ID already exists."""
+
+
+class OrderNotFoundError(ValueError):
+    """Raised when an operation refers to an order that does not exist."""
+
+
+def _require_text(field_name: str, value) -> None:
+    """Raise ValueError unless ``value`` is a non-blank string."""
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError(f"{field_name} must be a non-empty string.")
+
+
+def _require_valid_status(status) -> None:
+    """Raise ValueError unless ``status`` is one of VALID_STATUSES."""
+    if status not in VALID_STATUSES:
+        raise ValueError(
+            f"Invalid status '{status}'. Must be one of: {', '.join(VALID_STATUSES)}."
+        )
+
+
 class OrderTracker:
     """
     Manages customer orders, providing functionalities to add, update,
     and retrieve order information.
     """
+
     def __init__(self, storage):
         required_methods = ['save_order', 'get_order', 'get_all_orders']
         for method in required_methods:
@@ -16,22 +39,25 @@ class OrderTracker:
                 raise TypeError(f"Storage object must implement a callable '{method}' method.")
         self.storage = storage
 
-    def add_order(self, order_id: str, item_name: str, quantity: int, customer_id: str, status: str = "pending"):
-        for field_name, value in (
-            ("order_id", order_id),
-            ("item_name", item_name),
-            ("customer_id", customer_id),
-        ):
-            if not isinstance(value, str) or not value.strip():
-                raise ValueError(f"{field_name} must be a non-empty string.")
+    def add_order(self, order_id: str, item_name: str, quantity: int,
+                  customer_id: str, status: str = "pending"):
+        """Create and store a new order, returning it.
+
+        Raises:
+            ValueError: if any field is missing or invalid.
+            DuplicateOrderError: if ``order_id`` already exists.
+        """
+        # Validate input first so bad requests never touch storage.
+        _require_text("order_id", order_id)
+        _require_text("item_name", item_name)
+        _require_text("customer_id", customer_id)
         # bool is a subclass of int, so it has to be excluded explicitly.
         if isinstance(quantity, bool) or not isinstance(quantity, int) or quantity <= 0:
             raise ValueError("quantity must be a positive integer.")
-        if status not in VALID_STATUSES:
-            raise ValueError(f"Invalid status '{status}'. Must be one of: {', '.join(VALID_STATUSES)}.")
+        _require_valid_status(status)
 
         if self.storage.get_order(order_id):
-            raise ValueError(f"Order with ID '{order_id}' already exists.")
+            raise DuplicateOrderError(f"Order with ID '{order_id}' already exists.")
 
         order = {
             "order_id": order_id,
@@ -44,20 +70,24 @@ class OrderTracker:
         return order
 
     def get_order_by_id(self, order_id: str):
-        if not isinstance(order_id, str) or not order_id.strip():
-            raise ValueError("order_id must be a non-empty string.")
+        """Return the order with ``order_id``, or None if it does not exist."""
+        _require_text("order_id", order_id)
         return self.storage.get_order(order_id)
 
     def update_order_status(self, order_id: str, new_status: str):
+        """Set an order's status and return the updated order.
+
+        Raises:
+            ValueError: if ``order_id`` is blank or ``new_status`` is invalid.
+            OrderNotFoundError: if the order does not exist.
+        """
         # Validate everything we can before touching storage (fail fast).
-        if not isinstance(order_id, str) or not order_id.strip():
-            raise ValueError("order_id must be a non-empty string.")
-        if new_status not in VALID_STATUSES:
-            raise ValueError(f"Invalid status '{new_status}'. Must be one of: {', '.join(VALID_STATUSES)}.")
+        _require_text("order_id", order_id)
+        _require_valid_status(new_status)
 
         order = self.storage.get_order(order_id)
         if not order:
-            raise ValueError(f"Order with ID '{order_id}' not found.")
+            raise OrderNotFoundError(f"Order with ID '{order_id}' not found.")
 
         # Copy, update, save: never mutate the dict that came from storage.
         updated_order = {**order, "status": new_status}
@@ -65,11 +95,15 @@ class OrderTracker:
         return updated_order
 
     def list_all_orders(self):
+        """Return every stored order as a list of dictionaries."""
         return list(self.storage.get_all_orders().values())
 
     def list_orders_by_status(self, status: str):
-        if not isinstance(status, str) or not status.strip():
-            raise ValueError("status must be a non-empty string.")
-        if status not in VALID_STATUSES:
-            raise ValueError(f"Invalid status '{status}'. Must be one of: {', '.join(VALID_STATUSES)}.")
+        """Return only the orders whose status equals ``status``.
+
+        Raises:
+            ValueError: if ``status`` is empty or not a valid status.
+        """
+        _require_text("status", status)
+        _require_valid_status(status)
         return [order for order in self.list_all_orders() if order["status"] == status]
